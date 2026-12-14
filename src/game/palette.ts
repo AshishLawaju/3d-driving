@@ -1,0 +1,21 @@
+/** Scene colours. UI colours live in globals.css (@theme). */
+export const palette = {
+  sand: "#f4ebdd",
+  cream: "#fbf6ee",
+  terracotta: "#d2693c",
+  terracottaDark: "#a94e2a",
+  teal: "#1f5e5b",
+  tealLight: "#3f8f88",
+  ink: "#1e2422",
+  sign: "#163f3c",
+  marigold: "#e3a72f",
+  grass: "#a7c584",
+  grassDark: "#8fb06d",
+  road: "#d9cbb1",
+  water: "#5aa6b2",
+  wood: "#8a5a3b",
+  stone: "#c9c2b6",
+  glass: "#9cc7cc",
+  sky: "#cfe8e6",
+  blocks: ["#d2693c", "#1f5e5b", "#e3a72f", "#3f8f88", "#b45f7d"],
+};

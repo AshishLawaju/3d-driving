@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Hide the dev-mode badge: it sits on top of the in-game key help.
+  devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

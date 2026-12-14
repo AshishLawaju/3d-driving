@@ -1,26 +1,91 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-sand: #f4ebdd;
+  --color-cream: #fbf6ee;
+  --color-terracotta: #d2693c;
+  --color-terracotta-dark: #a94e2a;
+  --color-teal: #1f5e5b;
+  --color-ink: #1e2422;
+  --color-sky: #cfe8e6;
+  /* Enamel of the in-world street signs: UI "plates" (HUD, prompt, panel header). */
+  --color-sign: #163f3c;
+  /* Marigold garland gold (palette.blocks[2]): keycaps and highlights on dark plates. */
+  --color-marigold: #e3a72f;
+  --color-terracotta-deep: #8c3f20;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* Short landscape phones (~360px tall). */
+@custom-variant short (@media (max-height: 30rem));
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* No double-tap zoom delay on controls. */
+button,
+a {
+  touch-action: manipulation;
+}
+
+/* Driving page: no pull-to-refresh / rubber-banding. */
+html:has([data-game]),
+html:has([data-game]) body {
+  overscroll-behavior: none;
+}
+
+/* In the base layer so a utility (e.g. -outline-offset-3) can adjust it per element. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-teal);
+    outline-offset: 2px;
+  }
+
+  /* On dark sign plates the teal ring disappears: use marigold. */
+  [data-plate] :focus-visible {
+    outline-color: var(--color-marigold);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Keycap: a small raised key used in prompts and key help. In a layer so utilities can override. */
+@layer components {
+.keycap {
+  display: inline-flex;
+  min-width: 1.6em;
+  height: 1.6em;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.4em;
+  border-radius: 0.35em;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow:
+    inset 0 -2px 0 rgb(30 36 34 / 0.18),
+    0 0 0 1px rgb(30 36 34 / 0.12);
+}
+[data-plate] .keycap {
+  background: var(--color-marigold);
+  color: var(--color-sign);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.22);
+}
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

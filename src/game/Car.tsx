@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { CoefficientCombineRule, CuboidCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import { Group, Quaternion, Vector3 } from "three";
 import { CAR_START, TRACK_WIDTH, trackProject } from "./layout";
-import { actors, game, input } from "./store";
+import { actors, driveAxes, game, input } from "./store";
 import { palette } from "./palette";
 import { mini, raceLocked } from "./minigames";
 
@@ -283,10 +283,11 @@ export function Car() {
     right.set(-fwd.z, 0, fwd.x);
     const speed = v.x * fwd.x + v.z * fwd.z;
     const lateral = v.x * right.x + v.z * right.z;
-    const throttle = canDrive ? Number(input.forward) - Number(input.back) : 0;
-    const steer = canDrive ? Number(input.left) - Number(input.right) : 0;
+    const axes = driveAxes();
+    const throttle = canDrive ? axes.throttle : 0;
+    const steer = canDrive ? axes.steer : 0;
 
-    const wantsDrift = canDrive && input.brake && steer !== 0 && speed > DRIFT_MIN_SPEED;
+    const wantsDrift = canDrive && input.brake && Math.abs(steer) > 0.25 && speed > DRIFT_MIN_SPEED;
     // Keep sliding while the car is still sideways, even after letting go.
     const sliding = driftAmt.current > 0.05 && Math.abs(lateral) > 2 && steer !== 0;
     driftAmt.current = approach(driftAmt.current, wantsDrift || sliding ? 1 : 0, dt * (wantsDrift ? 5 : 1.6));
@@ -305,8 +306,12 @@ export function Car() {
     let next: number;
     if (wantsDrift) next = approach(speed, throttle > 0 ? MAX_SPEED * 0.85 : 0, (throttle > 0 ? ACCEL * 0.4 : DRIFT_DRAG) * dt);
     else if (!canDrive || input.brake) next = approach(speed, 0, BRAKE * dt);
-    else if (throttle > 0) next = approach(speed, top, (speed < 0 || speed > top ? GRASS_DRAG : ACCEL) * dt);
-    else if (throttle < 0) next = approach(speed, -MAX_REVERSE, (speed > 0 ? BRAKE : ACCEL) * dt);
+    else if (throttle > 0) {
+      // The joystick can ask for part throttle: ease down to it rather than braking.
+      const want = top * throttle;
+      const rate = speed < 0 || speed > top ? GRASS_DRAG : speed > want ? COAST : ACCEL;
+      next = approach(speed, want, rate * dt);
+    } else if (throttle < 0) next = approach(speed, MAX_REVERSE * throttle, (speed > 0 ? BRAKE : ACCEL) * dt);
     else next = approach(speed, 0, COAST * dt);
 
     if (offTrack && next > GRASS_MAX_SPEED) next = approach(next, GRASS_MAX_SPEED, GRASS_DRAG * dt);

@@ -44,8 +44,8 @@ export { expect };
 export const isTouchProject = (testInfo: TestInfo) => !!testInfo.project.use.hasTouch;
 
 /** Load `/`, wait for the intro, and press Start. Resolves when the HUD is up. */
-export async function startGame(page: Page) {
-  await page.goto("/");
+export async function startGame(page: Page, url = "/") {
+  await page.goto(url);
   const start = page.getByRole("button", { name: "Start driving" });
   await expect(start).toBeVisible();
   await start.click();
@@ -216,17 +216,23 @@ type Box = { x: number; y: number; width: number; height: number };
 export const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** Hold a real touch (CDP touch events) on an element for `ms`. */
-export async function holdTouch(page: Page, target: Locator, ms: number) {
+/**
+ * Real touch (CDP touch events): press the middle of an element, slide by
+ * (dx, dy) if given, and keep holding for `ms`.
+ */
+export async function holdTouch(page: Page, target: Locator, ms: number, dx = 0, dy = 0) {
   const box = await target.boundingBox();
   if (!box) throw new Error("holdTouch: element has no bounding box");
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
+  await dragTouch(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, dx, dy, ms);
+}
+
+/** Real touch drag from a point by (dx, dy), then hold for `ms` before lifting. */
+export async function dragTouch(page: Page, from: { x: number; y: number }, dx: number, dy: number, ms = 0) {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }],
-  });
+  const at = (k: number) => [{ x: from.x + dx * k, y: from.y + dy * k, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  if (dx || dy)
+    for (let i = 1; i <= 5; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i / 5) });
   await page.waitForTimeout(ms);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();

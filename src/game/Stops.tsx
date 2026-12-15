@@ -13,6 +13,7 @@ import {
   PAGODA,
   CALL_KIOSK,
   CALL_TRIGGER,
+  FORECOURT_PAD_X,
   PAGODA_SCALE,
   POST_BOX,
   SKILL_LANE_Z,
@@ -77,7 +78,7 @@ export function Pad({ x, z, id, r = 1.6 }: { x: number; z: number; id: string; r
     else m.opacity = reduced ? 0.6 : 0.5 + 0.12 * Math.sin(clock.elapsedTime * 1.6 + x * 0.35);
   });
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.03, z]}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.06, z]}>
       <ringGeometry args={[r - 0.25, r, 32]} />
       <meshBasicMaterial ref={mat} color={active ? palette.terracotta : palette.marigold} transparent opacity={active ? 0.95 : 0.6} />
     </mesh>
@@ -252,7 +253,12 @@ function Booths() {
                   <Label text={project.name} size={0.6} color={palette.cream} maxWidth={5.2} />
                 </group>
                 <group position={[0, -0.5, 0.08]}>
-                  <Label text={project.tech.join(" · ")} size={0.3} color={palette.marigold} maxWidth={5.2} />
+                  {/* long lists get smaller type so they stay on one line */}
+                  <Label
+                    text={project.tech.join(" · ")}
+                    size={Math.min(0.3, 9.4 / project.tech.join(" · ").length)}
+                    color={palette.marigold}
+                  />
                 </group>
               </Bob>
             </group>
@@ -382,7 +388,7 @@ function Library() {
           ))}
         </Bob>
       </group>
-      <Pad x={8.5} z={z} id="research" />
+      <Pad x={FORECOURT_PAD_X} z={z} id="research" />
     </group>
   );
 }
@@ -417,7 +423,7 @@ function PostBox() {
           </group>
         </Bob>
       </group>
-      <Pad x={9} z={z} id="contact" />
+      <Pad x={FORECOURT_PAD_X} z={z} id="contact" />
     </group>
   );
 }

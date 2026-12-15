@@ -137,7 +137,7 @@ function ProfileCard({ card }: { card: { id: number; title: string; line: string
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 16, opacity: 0 }}
           role="status"
-          className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+7rem)] left-1/2 z-20 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl bg-sign/95 px-4 py-3 text-cream shadow-xl ring-1 ring-black/10 sm:bottom-24"
+          className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+7rem)] max-sm:pointer-coarse:bottom-[calc(env(safe-area-inset-bottom)+14.5rem)] left-1/2 z-20 w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl bg-sign/95 px-4 py-3 text-cream shadow-xl ring-1 ring-black/10 sm:bottom-24"
         >
           <p className="font-display text-xl font-bold text-marigold">{card.title}</p>
           {card.line && <p className="mt-0.5 text-sm leading-snug">{card.line}</p>}

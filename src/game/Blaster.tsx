@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { Vector3, type Group, type Mesh, type MeshBasicMaterial } from "three";
-import { actors, game, input, look } from "./store";
+import { actors, freeLook, game, input } from "./store";
 import { PELLET_COLORS } from "./gunSkins";
 
 const MAX_SHOTS = 24;
@@ -99,7 +99,7 @@ export function Blaster() {
         if (shot.dir.x * fx + shot.dir.z * fz < 0.2) shot.dir.set(fx, 0, fz);
         // Without mouse look the camera tilts down, so the screen centre is the
         // ground: shoot level in the facing direction instead.
-        if (!look.active) shot.dir.set(fx, 0, fz);
+        if (!freeLook()) shot.dir.set(fx, 0, fz);
         // Aim assist: snap to the nearest raised target within ~12° of the shot.
         let bestCos = Math.cos(0.21);
         let snap: Vector3 | null = null;

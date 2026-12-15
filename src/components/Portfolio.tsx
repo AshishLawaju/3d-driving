@@ -15,8 +15,6 @@ import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/
 import { site } from "@/content/site";
 import { sectionTitles, stopById, stops, type Section } from "@/game/layout";
 import {
-  PITCH_MAX,
-  PITCH_MIN,
   clearInput,
   commands,
   game,
@@ -24,6 +22,8 @@ import {
   jumpTo,
   look,
   openStop,
+  stick,
+  turnView,
   useGame,
 } from "@/game/store";
 import { SectionBody } from "./Sections";
@@ -63,6 +63,7 @@ function useKeyboard() {
         // Let Space/Enter activate focused buttons in panels and menus.
         if (s.open || s.menuOpen || !s.started) return;
         e.preventDefault();
+        look.touch = false; // a tablet with a keyboard: back to key steering
         input[drive] = down;
         return;
       }
@@ -180,7 +181,7 @@ function Intro({ details }: { details?: ReactNode }) {
                   <kbd className="keycap">S</kbd> <kbd className="keycap">D</kbd>, open a stop with{" "}
                   <kbd className="keycap">E</kbd>
                 </span>
-                <span className="hidden pointer-coarse:inline">Drive with the on-screen buttons, then tap a stop to open it.</span>
+                <span className="hidden pointer-coarse:inline">Drive with the joystick, drag the world to look around, and tap a stop to open it.</span>
               </p>
             </motion.div>
             {/* Simple reading page: parked until the next stage (route lives in src/app/_simple).
@@ -531,26 +532,32 @@ function StopMenu() {
   );
 }
 
+/** Radians the view turns per pixel of finger movement. */
+const TOUCH_LOOK_SPEED = 0.0055;
+
 function HoldButton({
   control,
   label,
   children,
   caption,
-  className = "",
+  aims = false,
 }: {
   control: keyof typeof input;
   label: string;
   children: ReactNode;
   /** Small visible word under the icon, for actions an arrow can't explain. */
   caption?: string;
-  className?: string;
+  /** Dragging while holding turns the view, so one thumb can shoot and aim. */
+  aims?: boolean;
 }) {
   // Track pressed state ourselves: iOS doesn't reliably apply :active when
   // pointerdown is prevented. Each button captures its own pointer, so
-  // holding accelerate while steering with the other thumb works.
+  // holding one while the other thumb steers works.
   const [pressed, setPressed] = useState(false);
-  const set = (v: boolean) => (e: ReactPointerEvent<HTMLButtonElement>) => {
+  const last = useRef({ x: 0, y: 0 });
+  const set = (v: boolean, e: ReactPointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    last.current = { x: e.clientX, y: e.clientY };
     if (v) e.currentTarget.setPointerCapture(e.pointerId);
     input[control] = v;
     setPressed(v);
@@ -566,14 +573,19 @@ function HoldButton({
       type="button"
       aria-label={label}
       tabIndex={-1}
-      onPointerDown={set(true)}
-      onPointerUp={set(false)}
-      onPointerCancel={set(false)}
+      onPointerDown={(e) => set(true, e)}
+      onPointerMove={(e) => {
+        if (!aims || !pressed) return;
+        turnView(e.clientX - last.current.x, e.clientY - last.current.y, TOUCH_LOOK_SPEED);
+        last.current = { x: e.clientX, y: e.clientY };
+      }}
+      onPointerUp={(e) => set(false, e)}
+      onPointerCancel={(e) => set(false, e)}
       onLostPointerCapture={release}
       onContextMenu={(e) => e.preventDefault()}
-      className={`flex size-16 touch-none flex-col items-center justify-center rounded-2xl text-2xl font-bold shadow-[0_10px_24px_-14px_rgb(0_0_0/0.7)] ring-1 backdrop-blur transition-transform select-none [-webkit-touch-callout:none] short:size-14 ${
+      className={`pointer-events-auto flex size-16 touch-none flex-col items-center justify-center rounded-2xl text-2xl font-bold shadow-[0_10px_24px_-14px_rgb(0_0_0/0.7)] ring-1 backdrop-blur transition-transform select-none [-webkit-touch-callout:none] short:size-14 ${
         pressed ? "scale-95 bg-terracotta-dark text-cream ring-terracotta-deep" : "bg-cream/85 text-ink ring-ink/10"
-      } ${className}`}
+      }`}
     >
       <span aria-hidden className={caption ? "text-xl leading-none" : undefined}>
         {children}
@@ -587,6 +599,64 @@ function HoldButton({
   );
 }
 
+/** Share of the stick's travel that counts as centred. */
+const STICK_DEAD = 0.14;
+
+/** Thumb stick: drives the car or walks, depending on the mode. */
+function Joystick({ label }: { label: string }) {
+  const knob = useRef<HTMLSpanElement>(null);
+  const finger = useRef<number | null>(null);
+
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (finger.current !== e.pointerId) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const reach = r.width * 0.36;
+    const dx = (e.clientX - r.left - r.width / 2) / reach;
+    const dy = (e.clientY - r.top - r.height / 2) / reach;
+    const len = Math.hypot(dx, dy);
+    const k = len > 1 ? 1 / len : 1;
+    // Rescale so movement starts from zero at the edge of the dead zone.
+    const live = len < STICK_DEAD ? 0 : (Math.min(1, len) - STICK_DEAD) / (1 - STICK_DEAD) / len;
+    stick.x = dx * live;
+    stick.y = -dy * live;
+    // Written straight to the DOM: this runs on every touch move.
+    if (knob.current) knob.current.style.transform = `translate(${dx * k * reach}px, ${dy * k * reach}px)`;
+  };
+  const release = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (finger.current !== e.pointerId) return;
+    finger.current = null;
+    stick.x = stick.y = 0;
+    if (knob.current) knob.current.style.transform = "";
+  };
+  // Never leave the stick pushed if it unmounts mid-drag.
+  useEffect(() => () => void (stick.x = stick.y = 0), []);
+
+  return (
+    <div
+      role="img"
+      aria-label={label}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        if (finger.current !== null) return;
+        finger.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        move(e);
+      }}
+      onPointerMove={move}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      onContextMenu={(e) => e.preventDefault()}
+      className="pointer-events-auto relative grid size-36 touch-none place-items-center rounded-full bg-sign/45 shadow-[0_10px_24px_-14px_rgb(0_0_0/0.7)] ring-2 ring-cream/60 backdrop-blur-sm select-none [-webkit-touch-callout:none] short:size-32"
+    >
+      <svg viewBox="0 0 100 100" aria-hidden className="absolute inset-0 text-cream/80" fill="currentColor">
+        <path d="m50 5 6 8H44ZM50 95l-6-8h12ZM5 50l8-6v12ZM95 50l-8 6V44Z" />
+      </svg>
+      <span ref={knob} aria-hidden className="size-16 rounded-full bg-cream shadow-lg ring-1 ring-ink/15 short:size-14" />
+    </div>
+  );
+}
+
 function TouchControls() {
   const started = useGame((s) => s.started);
   const mode = useGame((s) => s.mode);
@@ -594,52 +664,44 @@ function TouchControls() {
   const open = useGame((s) => s.open);
   const menuOpen = useGame((s) => s.menuOpen);
   if (!started || open || menuOpen) return null;
+  // Only the controls themselves take touches; the gaps between them turn the view.
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 hidden items-end justify-between p-4 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] select-none pointer-coarse:flex">
-      <div className="pointer-events-auto flex flex-col items-start gap-3">
+      <div className="flex flex-col items-start gap-3">
         {(mode === "car" || nearCar) && (
           <button
             type="button"
             onClick={() => (commands.toggleVehicle = true)}
-            className="min-h-11 rounded-xl bg-sign px-4 text-sm font-semibold text-cream shadow-[0_10px_24px_-14px_rgb(0_0_0/0.7)] ring-1 ring-white/10 select-none [-webkit-touch-callout:none]"
+            className="pointer-events-auto min-h-11 rounded-xl bg-sign px-4 text-sm font-semibold text-cream shadow-[0_10px_24px_-14px_rgb(0_0_0/0.7)] ring-1 ring-white/10 select-none [-webkit-touch-callout:none]"
           >
             {mode === "car" ? "Get out" : "Get in"}
           </button>
         )}
-        <div className="flex gap-3">
-          <HoldButton control="left" label={mode === "car" ? "Steer left" : "Turn left"}>◀</HoldButton>
-          <HoldButton control="right" label={mode === "car" ? "Steer right" : "Turn right"}>▶</HoldButton>
-        </div>
+        <Joystick label={mode === "car" ? "Drive joystick" : "Walk joystick"} />
       </div>
-      <div className="pointer-events-auto flex items-end gap-3">
-        <div className="flex flex-col gap-3">
-          <button
-            type="button"
-            aria-label="Reset car"
-            onClick={() => (commands.reset = true)}
-            className="flex size-12 items-center justify-center self-center rounded-full bg-cream/85 text-lg font-bold text-ink shadow-[0_10px_24px_-14px_rgb(0_0_0/0.7)] ring-1 ring-ink/10 backdrop-blur select-none [-webkit-touch-callout:none]"
-          >
-            ↺
-          </button>
-          {mode === "car" ? (
-            <HoldButton control="brake" label="Brake" caption="Brake">
-              ■
-            </HoldButton>
-          ) : (
+      <div className="flex flex-col items-end gap-3">
+        <button
+          type="button"
+          aria-label="Reset car"
+          onClick={() => (commands.reset = true)}
+          className="pointer-events-auto flex size-12 items-center justify-center rounded-full bg-cream/85 text-lg font-bold text-ink shadow-[0_10px_24px_-14px_rgb(0_0_0/0.7)] ring-1 ring-ink/10 backdrop-blur select-none [-webkit-touch-callout:none]"
+        >
+          ↺
+        </button>
+        {mode === "car" ? (
+          <HoldButton control="brake" label="Brake" caption="Brake">
+            ■
+          </HoldButton>
+        ) : (
+          <div className="flex gap-3">
             <HoldButton control="brake" label="Jump" caption="Jump">
               ⤒
             </HoldButton>
-          )}
-        </div>
-        <div className="flex flex-col gap-3">
-          {mode === "foot" && (
-            <HoldButton control="fire" label="Shoot" caption="Shoot">
+            <HoldButton control="fire" label="Shoot" caption="Shoot" aims>
               ◎
             </HoldButton>
-          )}
-          <HoldButton control="forward" label={mode === "car" ? "Accelerate" : "Walk forward"}>▲</HoldButton>
-          <HoldButton control="back" label={mode === "car" ? "Reverse" : "Walk back"}>▼</HoldButton>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -739,9 +801,7 @@ function useMouseLook(world: RefObject<HTMLDivElement | null>) {
     };
     const onMove = (e: MouseEvent) => {
       if (!look.active) return;
-      look.yaw -= e.movementX * LOOK_SPEED;
-      look.pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, look.pitch + e.movementY * LOOK_SPEED));
-      look.lastMove = performance.now();
+      turnView(e.movementX, e.movementY, LOOK_SPEED);
     };
     // Release the mouse whenever a panel or the menu needs the cursor.
     const unsub = game.subscribe(() => {
@@ -756,6 +816,41 @@ function useMouseLook(world: RefObject<HTMLDivElement | null>) {
       document.removeEventListener("mousemove", onMove);
     };
   }, [world]);
+}
+
+/** Drag a finger across the world to look around, like the mouse does on desktop. */
+function useTouchLook() {
+  const finger = useRef<{ id: number; x: number; y: number } | null>(null);
+  // Follow whichever pointer was used last, so laptops with touch screens work both ways.
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => void (look.touch = e.pointerType !== "mouse");
+    window.addEventListener("pointerdown", onDown, true);
+    return () => window.removeEventListener("pointerdown", onDown, true);
+  }, []);
+
+  const end = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (finger.current?.id !== e.pointerId) return;
+    finger.current = null;
+    look.dragging = false;
+    look.lastMove = performance.now();
+  };
+  return {
+    start: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const s = game.get();
+      if (finger.current || !s.started || s.open || s.menuOpen) return;
+      finger.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      e.currentTarget.setPointerCapture(e.pointerId);
+      look.dragging = true;
+    },
+    move: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const f = finger.current;
+      if (f?.id !== e.pointerId) return;
+      turnView(e.clientX - f.x, e.clientY - f.y, TOUCH_LOOK_SPEED);
+      f.x = e.clientX;
+      f.y = e.clientY;
+    },
+    end,
+  };
 }
 
 function Crosshair() {
@@ -791,6 +886,7 @@ export default function Portfolio({ intro }: { intro?: ReactNode }) {
   useKeyboard();
   const worldRef = useRef<HTMLDivElement>(null);
   useMouseLook(worldRef);
+  const touchLook = useTouchLook();
   return (
     <MotionConfig reducedMotion="user">
       <main data-game className="relative h-dvh w-full overflow-hidden bg-sky text-ink">
@@ -800,7 +896,8 @@ export default function Portfolio({ intro }: { intro?: ReactNode }) {
           className="absolute inset-0 touch-none select-none"
           ref={worldRef}
           onPointerDown={(e) => {
-            if (e.pointerType !== "mouse" || e.button !== 0) return;
+            if (e.pointerType !== "mouse") return touchLook.start(e);
+            if (e.button !== 0) return;
             const s = game.get();
             // Clicking the world dismisses an open panel (expected modal behaviour).
             if (s.open) {
@@ -814,7 +911,14 @@ export default function Portfolio({ intro }: { intro?: ReactNode }) {
               req?.catch?.(() => {});
             } else if (s.mode === "foot") input.fire = true;
           }}
-          onPointerUp={() => (input.fire = false)}
+          onPointerMove={touchLook.move}
+          onPointerUp={(e) => {
+            // Only the mouse: lifting the look finger must not stop the Shoot button.
+            if (e.pointerType === "mouse") input.fire = false;
+            else touchLook.end(e);
+          }}
+          onPointerCancel={touchLook.end}
+          onLostPointerCapture={touchLook.end}
         >
           <Scene />
         </div>

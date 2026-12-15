@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import type { Group, Object3D } from "three";
-import { actors, angleDelta, game, input, look } from "./store";
+import { actors, angleDelta, freeLook, game, input, look, stick, walkAxes } from "./store";
 import { approach } from "./Car";
 import { PersonModel, emptyRig, type PersonRig, type RigPart } from "./PersonModel";
 
@@ -61,16 +61,17 @@ export function Person() {
     const dt = Math.min(rawDt, 1 / 20);
     const { open, menuOpen } = game.get();
     const can = !open && !menuOpen;
-    const throttle = can ? Number(input.forward) - Number(input.back) : 0;
-    const turn = can ? Number(input.left) - Number(input.right) : 0;
+    const axes = walkAxes();
+    const throttle = can ? axes.throttle : 0;
+    const turn = can ? axes.turn : 0;
 
-    // Mouse captured: face where the camera looks and A/D strafe (GTA-style).
-    // Otherwise (keyboard-only / touch): A/D turn, like the car.
-    const mouse = look.active;
+    // Mouse captured or touch: face where the camera looks and strafe (GTA-style).
+    // Otherwise (keyboard-only): A/D turn, like the car.
+    const mouse = freeLook();
     if (mouse) yaw.current += angleDelta(yaw.current, look.yaw) * (1 - Math.exp(-dt * 18));
     else yaw.current += turn * TURN * dt;
     actors.personYaw = yaw.current;
-    const target = throttle > 0 ? (input.run ? RUN : WALK) : throttle < 0 ? -BACK : 0;
+    const target = throttle > 0 ? (input.run || stick.y > 0.9 ? RUN : WALK * throttle) : BACK * throttle;
     speed.current = approach(speed.current, target, 18 * dt);
     strafe.current = approach(strafe.current, mouse ? -turn * WALK * 0.85 : 0, 18 * dt);
 

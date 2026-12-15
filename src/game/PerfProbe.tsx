@@ -3,7 +3,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useRef } from "react";
 import type { InstancedMesh, Mesh } from "three";
-import { actors } from "./store";
+import { actors, look } from "./store";
 
 type PerfSample = {
   calls: number;
@@ -21,6 +21,8 @@ declare global {
     __perf?: PerfSample;
     /** Live car telemetry, only with ?perf (for automated drift checks). */
     __car?: { speed: number; slip: number; pos?: number[]; vel?: number[] };
+    /** Camera heading and tilt, and where the person is standing (?perf only). */
+    __view?: { yaw: number; pitch: number; person?: number[] };
     /** Test helper (?perf only): set the car's forward speed directly. */
     __boostCar?: (speed: number) => void;
   }
@@ -69,6 +71,8 @@ export function PerfProbe() {
       pos: ct && [ct.x, ct.y, ct.z],
       vel: cv && [cv.x, cv.y, cv.z],
     };
+    const pt = actors.person?.translation();
+    window.__view = { yaw: look.yaw, pitch: look.pitch, person: pt && [pt.x, pt.y, pt.z] };
     window.__perf = {
       calls: Math.round(calls.current.reduce((a, b) => a + b, 0) / calls.current.length),
       triangles: gl.info.render.triangles,

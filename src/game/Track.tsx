@@ -34,7 +34,7 @@ import {
 import { checkpointCard } from "./raceCards";
 import { AI_PACE, AI_TUNING, lineOffset, plannedSpeed } from "./raceAi";
 import { CarLite, WHEEL_R } from "./Car";
-import { COUNTDOWN_MS, mini, miniCommands, raceNav, saveRaceTime } from "./minigames";
+import { COUNTDOWN_MS, mini, miniCommands, raceNav, saveRaceTime, useMini } from "./minigames";
 import { Label, Pad, SignMaterial } from "./Stops";
 import { actors, commands, game } from "./store";
 import { playBeep, playChime, playFanfare } from "./sound";
@@ -138,19 +138,11 @@ function TrackScenery() {
 
   const gates = useMemo(
     () =>
-      CHECKPOINTS.map((c, i) => {
+      CHECKPOINTS.map((c) => {
         const p = trackAt(c.d);
-        const off = half + 0.35;
-        return {
-          x: c.x,
-          z: c.z,
-          yaw: Math.atan2(p.dx, p.dz),
-          l: [c.x + p.dz * off, c.z - p.dx * off] as [number, number],
-          r: [c.x - p.dz * off, c.z + p.dx * off] as [number, number],
-          color: palette.blocks[i % palette.blocks.length],
-        };
+        return { x: c.x, z: c.z, yaw: Math.atan2(p.dx, p.dz) };
       }),
-    [half],
+    [],
   );
   const line = useMemo(() => {
     const p = trackAt(0);
@@ -183,40 +175,33 @@ function TrackScenery() {
           <meshStandardMaterial map={checker} />
         </mesh>
         {[-1, 1].map((s) => (
-          <mesh key={s} position={[s * (half + 0.7), 2.6, 0]}>
-            <boxGeometry args={[0.35, 5.2, 0.35]} />
-            <meshStandardMaterial color={palette.ink} />
+          <mesh key={s} position={[s * (half + 0.9), 2.8, 0]}>
+            <boxGeometry args={[0.18, 5.6, 0.18]} />
+            <meshStandardMaterial color={palette.stone} />
           </mesh>
         ))}
-        <mesh position={[0, 5.3, 0]} castShadow>
-          <boxGeometry args={[TRACK_WIDTH + 1.8, 1.1, 0.5]} />
-          <SignMaterial color={palette.cream} />
+        <mesh position={[0, 5.6, 0]} castShadow>
+          <boxGeometry args={[TRACK_WIDTH + 2.2, 0.85, 0.2]} />
+          <SignMaterial color={palette.sign} />
         </mesh>
         {[-1, 1].map((s) => (
-          <group key={s} position={[0, 5.3, s * 0.27]} rotation={[0, s > 0 ? 0 : Math.PI, 0]}>
-            <Label text="START  ·  FINISH" size={0.5} color={palette.terracottaDark} />
+          <group key={s} position={[0, 5.6, s * 0.12]} rotation={[0, s > 0 ? 0 : Math.PI, 0]}>
+            <Label text="START  ·  FINISH" size={0.42} color={palette.cream} />
           </group>
         ))}
       </group>
 
       {/* checkpoint gates: nothing solid, nothing on the racing line or beside a stop's spawn.
-          A painted stripe across the road, a floating diamond and a soft column of light. */}
+          A thin painted stripe and a floating diamond; the beacon marks the next one. */}
       <Instances limit={gates.length} castShadow={false}>
-        <boxGeometry args={[TRACK_WIDTH, 0.02, 0.5]} />
-        <meshStandardMaterial flatShading />
+        <boxGeometry args={[TRACK_WIDTH - 1, 0.02, 0.22]} />
+        <meshStandardMaterial color={palette.marigold} />
         {gates.map((g, i) => (
-          <Instance key={i} position={[g.x, Y + 0.012, g.z]} rotation={[0, g.yaw, 0]} color={g.color} />
-        ))}
-      </Instances>
-      <Instances limit={gates.length} castShadow={false} renderOrder={2}>
-        <cylinderGeometry args={[0.3, 0.3, 6, 10, 1, true]} />
-        <meshBasicMaterial transparent opacity={0.12} depthWrite={false} side={DoubleSide} />
-        {gates.map((g, i) => (
-          <Instance key={i} position={[g.x, 3, g.z]} color={g.color} />
+          <Instance key={i} position={[g.x, Y + 0.012, g.z]} rotation={[0, g.yaw, 0]} />
         ))}
       </Instances>
       <Instances limit={gates.length} castShadow={false}>
-        <octahedronGeometry args={[0.45, 0]} />
+        <octahedronGeometry args={[0.32, 0]} />
         <meshStandardMaterial color={palette.marigold} emissive={palette.marigold} emissiveIntensity={0.5} flatShading />
         {gates.map((g, i) => (
           <Instance key={i} position={[g.x, 5.6, g.z]} scale={[1, 1.5, 1]} />
@@ -576,6 +561,7 @@ export function Track() {
   });
 
   const stop = stopById("race");
+  const racing = useMini((s) => s.race.phase === "countdown" || s.race.phase === "running");
   return (
     <group>
       <TrackScenery />
@@ -583,7 +569,15 @@ export function Track() {
       {AI_COLORS.map((_, i) => (
         <AiCar key={i} index={i} register={register} />
       ))}
-      {stop && <Pad x={stop.triggers[0][0]} z={stop.triggers[0][1]} id="race" r={2.2} />}
+      {/* where to start a race: painted on the road, gone once the race is on */}
+      {stop && !racing && (
+        <>
+          <Pad x={stop.triggers[0][0]} z={stop.triggers[0][1]} id="race" r={2.1} />
+          <group position={[stop.triggers[0][0], 0.06, stop.triggers[0][1]]} rotation={[-Math.PI / 2, 0, RACE_YAW]}>
+            <Label text={"START\nRACE"} size={0.8} color={palette.marigold} />
+          </group>
+        </>
+      )}
     </group>
   );
 }

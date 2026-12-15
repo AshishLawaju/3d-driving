@@ -81,17 +81,21 @@ export const skillBlocks = skillList.map((s, i) => ({
 const skillLaneEnd = -14 - Math.max(skillList.length - 1, 0) * SKILL_STEP - 5;
 
 // --- Contact: a post box by the lake ----------------------------------------
-export const POST_BOX: Vec2 = [12, 6];
-export const LAKE = { pos: [24, 12] as Vec2, radius: 8 };
-const contactTrigger: Vec2 = [9, 6];
+// The library, post box and call centre stand in one line behind a paved
+// forecourt, set back from the race track. Pads sit on the paving, off the asphalt.
+export const FORECOURT_PAD_X = 11.8;
+const FORECOURT_SPAWN_X = 11.2;
+export const POST_BOX: Vec2 = [15, 5.5];
+export const LAKE = { pos: [28, 12] as Vec2, radius: 8 };
+const contactTrigger: Vec2 = [FORECOURT_PAD_X, POST_BOX[1]];
 
 // --- Call centre: a WhatsApp kiosk on the plaza's south-east corner --------
-export const CALL_KIOSK: Vec2 = [13, 13];
-export const CALL_TRIGGER: Vec2 = [9.5, 13];
+export const CALL_KIOSK: Vec2 = [16, 12];
+export const CALL_TRIGGER: Vec2 = [FORECOURT_PAD_X, CALL_KIOSK[1]];
 
 // --- Research: a small library east of the plaza ---------------------------
-export const LIBRARY: Vec2 = [13, -3];
-const researchTrigger: Vec2 = [8.5, -3];
+export const LIBRARY: Vec2 = [17.5, -1.5];
+const researchTrigger: Vec2 = [FORECOURT_PAD_X, LIBRARY[1]];
 
 // --- Target range (on-foot blaster fun), south-west of the plaza -------------
 export const TARGET_RANGE: Vec2 = [-17, 18];
@@ -372,11 +376,11 @@ export const CHECKPOINTS: Checkpoint[] = gateDefs
 /** How close the car must get to a gate's centre to pass it. */
 export const CHECKPOINT_RADIUS = 6.5;
 
-/** Starting grid: two columns behind the line (index 0 = pole, the player). */
+/** Starting grid: two columns behind the line (index 0 = the player, who starts third). */
 const GRID_SLOTS: { back: number; lane: number }[] = [
+  { back: 10.5, lane: -1.3 },
   { back: 3.5, lane: -1.3 },
   { back: 7, lane: 1.3 },
-  { back: 10.5, lane: -1.3 },
   { back: 14, lane: 1.3 },
 ];
 export const RACE_GRID = GRID_SLOTS.map((s) => {
@@ -384,7 +388,8 @@ export const RACE_GRID = GRID_SLOTS.map((s) => {
   return { d: -s.back, lane: s.lane, pos: [p.x + p.dz * s.lane, p.z - p.dx * s.lane] as Vec2 };
 });
 export const RACE_YAW = Math.PI; // the route leaves the line heading south (+z)
-const raceTrigger: Vec2 = [LINE_X + 4.4, LINE_Z - 0.5];
+/** The "start here" ring: on the asphalt itself, just past the start line (the computer cars wait behind it). */
+export const raceTrigger: Vec2 = [LINE_X, LINE_Z + 3.4];
 
 // --- Roads (visual only) ----------------------------------------------------
 export const roads: Rect[] = [
@@ -396,12 +401,8 @@ export const roads: Rect[] = [
   { x: (3 + projectStreetEnd) / 2, z: PROJECT_STREET_Z, w: projectStreetEnd - 3, d: 5 },
   // skills lane west
   { x: (skillLaneEnd - 3) / 2, z: SKILL_LANE_Z, w: -3 - skillLaneEnd, d: 5 },
-  // path to the library
-  { x: 7, z: -3, w: 8, d: 4 },
-  // path to the post box
-  { x: 8.5, z: 6, w: 4, d: 3.5 },
-  // path to the call centre
-  { x: 10, z: 13, w: 4, d: 3.5 },
+  // forecourt for the library, post box and call centre, level with the plaza
+  { x: 12, z: 5, w: 5, d: 19 },
   // firing line at the shooting gallery
   { x: GALLERY_FIRING[0], z: GALLERY_FIRING[1], w: 5, d: 14 },
 ];
@@ -464,7 +465,7 @@ export const stops: Stop[] = [
     label: "Research",
     sub: "Library",
     triggers: [researchTrigger],
-    spawn: { pos: [6, -3], yaw: yawToward([6, -3], LIBRARY) },
+    spawn: { pos: [FORECOURT_SPAWN_X, LIBRARY[1]], yaw: -Math.PI / 2 },
   },
   {
     id: "contact",
@@ -472,7 +473,7 @@ export const stops: Stop[] = [
     label: "Contact",
     sub: "Post box",
     triggers: [contactTrigger],
-    spawn: { pos: [6.5, 6], yaw: yawToward([6.5, 6], POST_BOX) },
+    spawn: { pos: [FORECOURT_SPAWN_X, POST_BOX[1]], yaw: -Math.PI / 2 },
   },
   {
     id: "call",
@@ -480,7 +481,7 @@ export const stops: Stop[] = [
     label: "Call centre",
     sub: "WhatsApp",
     triggers: [CALL_TRIGGER],
-    spawn: { pos: [6.5, 13], yaw: yawToward([6.5, 13], CALL_KIOSK) },
+    spawn: { pos: [FORECOURT_SPAWN_X, CALL_KIOSK[1]], yaw: -Math.PI / 2 },
   },
   {
     id: "race",
@@ -488,7 +489,7 @@ export const stops: Stop[] = [
     label: "Race track",
     sub: "Race through the whole town",
     triggers: [raceTrigger],
-    spawn: { pos: [raceTrigger[0] + 1, raceTrigger[1] + 6], yaw: 0 },
+    spawn: { pos: raceTrigger, yaw: RACE_YAW },
   },
   {
     id: "gallery",

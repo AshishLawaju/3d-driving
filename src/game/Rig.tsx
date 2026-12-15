@@ -4,8 +4,9 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Euler, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import { CAR_START, TRIGGER_RADIUS, stopById, stops, type Vec2 } from "./layout";
-import { actors, angleDelta, commands, game, look } from "./store";
+import { actors, angleDelta, commands, freeLook, game, look } from "./store";
 import { forwardOf } from "./Car";
+import { mini } from "./minigames";
 import { randomSkin } from "./gunSkins";
 
 const ENTER_RADIUS = 3.2;
@@ -13,6 +14,8 @@ const ENTER_RADIUS = 3.2;
 const CAM_MIN_Y = 0.5;
 /** Default downward pitch; the camera eases back to it when recentring. */
 const PITCH_REST = 0.42;
+/** Stepping out on touch: start nearly level, so the crosshair isn't on the ground. */
+const PITCH_AIM = 0.12;
 
 const quat = new Quaternion();
 const euler = new Euler();
@@ -24,7 +27,10 @@ const lookCurrent = new Vector3();
 function nearestStop(x: number, z: number) {
   let best: string | null = null;
   let bestD = TRIGGER_RADIUS;
+  const phase = mini.get().race.phase;
   for (const s of stops) {
+    // the race ring sits on the track: ignore it while racing over it
+    if (s.id === "race" && (phase === "countdown" || phase === "running")) continue;
     for (const [tx, tz] of s.triggers) {
       const d = Math.hypot(x - tx, z - tz);
       if (d < bestD) {
@@ -91,6 +97,7 @@ export function Rig() {
           z: t.z - fwd.x * 2.1,
           yaw: Math.atan2(-fwd.x, -fwd.z),
         };
+        if (look.touch) look.pitch = PITCH_AIM;
         game.set({ mode: "foot", nearCar: true, gunSkin: randomSkin(game.get().gunSkin) });
         return; // Person mounts next render
       } else if (nearCar) {
@@ -118,9 +125,9 @@ export function Rig() {
     // --- chase camera (GTA-style): orbit by mouse yaw/pitch; without recent
     // mouse movement, swing back behind whatever we're following.
     const actorYaw = Math.atan2(-fwd.x, -fwd.z);
-    const idle = performance.now() - look.lastMove > 1400;
+    const idle = !look.dragging && performance.now() - look.lastMove > 1400;
     if (snap.current) look.yaw = actorYaw;
-    else if (idle && !(person && look.active)) {
+    else if (idle && !(person && freeLook())) {
       const ease = 1 - Math.exp(-dt * 2.5);
       look.yaw += angleDelta(look.yaw, actorYaw) * ease;
       look.pitch += (PITCH_REST - look.pitch) * ease;
@@ -169,9 +176,10 @@ export function Rig() {
       lookCurrent.copy(lookTarget);
       snap.current = false;
     } else {
-      const k = look.active ? 12 : 3.5; // mouse look should feel direct
+      const direct = look.active || look.dragging || (look.touch && onFoot);
+      const k = direct ? 12 : 3.5; // mouse look should feel direct
       cam.position.lerp(camTarget, 1 - Math.exp(-dt * k));
-      lookCurrent.lerp(lookTarget, 1 - Math.exp(-dt * (look.active ? 14 : 6)));
+      lookCurrent.lerp(lookTarget, 1 - Math.exp(-dt * (direct ? 14 : 6)));
     }
     cam.lookAt(lookCurrent);
   });

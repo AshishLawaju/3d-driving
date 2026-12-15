@@ -53,7 +53,7 @@ export const site = {
   email: "ashishlawaju5@gmail.com",
   /** WhatsApp "call centre" stop on the map. The number is never displayed; `url` opens a chat. */
   whatsapp: {
-    url: "https://wa.me/9779741667337",
+    url: "https://wa.me/9779741664337",
     message: "Hi Ashish, I found you through your portfolio.",
   },
   links: {
